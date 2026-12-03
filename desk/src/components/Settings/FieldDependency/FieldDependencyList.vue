@@ -39,7 +39,7 @@
           v-if="fieldDependenciesList.loading"
           class="flex items-center justify-center py-4"
         >
-          <LoadingIndicator :scale="5" />
+          <LoadingIndicator class="size-5" />
         </div>
 
         <!-- Empty State -->
@@ -75,7 +75,7 @@
               :key="row.name"
             >
               <div
-                class="grid grid-cols-11 items-center gap-4 cursor-pointer hover:bg-surface-menu-bar rounded h-12.5"
+                class="grid grid-cols-11 items-center gap-4 cursor-pointer hover:bg-surface-sidebar rounded-4 h-12.5"
               >
                 <div
                   @click.stop="$emit('update:step', 'fd', row.name)"
@@ -100,7 +100,13 @@
                     />
                   </div>
                   <div>
-                    <Dropdown placement="right" :options="getOptions(row.name)">
+                    <Dropdown
+                      align="end"
+                      :options="getOptions(row.name)"
+                      @update:open="
+                        (open) => open && (isConfirmingDelete = false)
+                      "
+                    >
                       <Button
                         variant="ghost"
                         @click.stop="
@@ -138,6 +144,7 @@ import {
   Switch,
   toast,
 } from "frappe-ui";
+import EmptyState from "@/components/EmptyState.vue";
 import { getFieldDependencyLabel, ConfirmDelete } from "@/utils";
 import { onMounted, ref } from "vue";
 import { fieldDependenciesList } from "./fieldDependency";

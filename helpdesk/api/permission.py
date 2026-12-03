@@ -1,6 +1,13 @@
 import frappe
 
-ALLOWED_APP_ROLES = {"Agent", "Agent Manager", "System Manager"}
+ALLOWED_APP_ROLES = {
+    "Agent",
+    "Agent Manager",
+    "System Manager",
+    # /helpdesk sends them on to the portal (www/helpdesk/index.py)
+    "HD Customer",
+    "HD Customer Manager",
+}
 
 
 def has_app_permission():
