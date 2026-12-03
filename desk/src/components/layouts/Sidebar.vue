@@ -1,201 +1,100 @@
 <template>
-  <div
-    class="flex select-none flex-col border-e border-outline-gray-modals bg-surface-menu-bar text-base duration-300 ease-in-out"
-    :style="{
-      'min-width': width,
-      'max-width': width,
-    }"
-  >
-    <div :class="isExpanded ? 'mx-0 p-2' : 'm-2'">
-      <UserMenu :options="profileSettings" />
-    </div>
-    <SidebarLink
-      v-if="!isCustomerPortal"
-      :label="__('Search')"
-      :icon="LucideSearch"
-      :on-click="() => openCommandPalette()"
-      :is-expanded="isExpanded"
-      class="mt-1.5"
-    >
-      <template #right>
-        <span class="flex items-center gap-0.5 font-medium text-ink-gray-5">
-          <component :is="device.modifierIcon" class="h-3 w-3" />
-          <span>K</span>
-        </span>
-      </template>
-    </SidebarLink>
-    <div v-if="!isCustomerPortal">
+  <AppSidebar :profile-settings="profileSettings">
+    <template #footer="{ isCollapsed }">
+      <!-- The Sidebar container already has p-2; the extra px-2 only fits when
+      expanded. Collapsed, it would squeeze the banners' icon buttons to 0. -->
       <div
-        v-if="notificationStore.unread"
-        class="absolute size-1.5 translate-x-6 rtl:-translate-x-6 translate-y-1 rounded-full bg-blue-400 start-1"
-        theme="gray"
-        variant="solid"
-      />
-      <SidebarLink
-        class="relative my-0.5"
-        :label="__('Notifications')"
-        :icon="LucideBell"
-        :on-click="() => notificationStore.toggle()"
-        :is-expanded="isExpanded"
+        class="flex flex-col gap-2"
+        :class="isCollapsed ? 'items-center' : 'px-2'"
       >
-        <template #right>
-          <Badge
-            v-if="isExpanded && notificationStore.unread"
-            :label="
-              notificationStore.unread > 9 ? '9+' : notificationStore.unread
-            "
-            theme="gray"
-            variant="subtle"
-          />
-        </template>
-      </SidebarLink>
-    </div>
-    <div
-      :class="[
-        'overflow-y-auto overflow-x-hidden',
-        !isExpanded && 'hide-scrollbar',
-      ]"
-    >
-      <div v-for="view in allViews" :key="view.label">
-        <!-- <div
-          v-if="!view.hideLabel && !isExpanded && view.views?.length"
-          class="mx-2 my-2 h-1 border-b"
-        /> -->
-        <div :class="['mx-2', isCustomerPortal ? 'my-1' : 'my-2.5']"></div>
-        <Section
-          :label="__(view.label)"
-          :hideLabel="view.hideLabel"
-          :opened="isSectionOpen(view.label, view.opened)"
-        >
-          <template #header="{ opened, hide }">
-            <div
-              v-if="!hide"
-              class="flex cursor-pointer gap-1.5 px-2 text-base mx-2 font-medium text-ink-gray-5 transition-all duration-300 ease-in-out"
-              :class="
-                !isExpanded
-                  ? 'ms-0 h-0 overflow-hidden opacity-0'
-                  : 'pt-[11px] pb-2.5 w-auto opacity-100 rtl:flex-row-reverse rtl:justify-end'
-              "
-              @click="toggleSection(view.label, view.opened)"
-            >
-              <FeatherIcon
-                name="chevron-right"
-                class="h-4 text-ink-gray-9 transition-all duration-300 ease-in-out"
-                :class="{
-                  'rotate-90': isSectionOpen(view.label, view.opened),
-                  'rtl:rotate-180': !isSectionOpen(view.label, view.opened),
-                }"
-              />
-              <span>{{ __(view.label) }}</span>
-            </div>
-          </template>
-          <nav class="flex flex-col">
-            <SidebarLink
-              v-for="link in view.views"
-              :icon="link.icon"
-              :label="link.label"
-              :to="link.to"
-              :key="link.label"
-              :is-expanded="isExpanded"
-              :is-active="isActiveTab(link.to)"
-              class="my-0.5 emoji"
-              :onClick="link.onClick"
-            />
-          </nav>
-        </Section>
-      </div>
-    </div>
-    <div class="grow" />
-    <div class="flex flex-col gap-2 pb-2.5">
-      <div class="px-2">
+        <TrialCard :is-sidebar-collapsed="isCollapsed" />
         <TrialBanner
-          v-if="isFCSite && !isCustomerPortal"
-          :isSidebarCollapsed="!isExpanded"
+          v-if="isFCSite && !isCloudSettingsAvailable()"
+          :isSidebarCollapsed="isCollapsed"
+          :afterUpgrade="() => capture('upgrade_plan_from_trial_banner')"
         />
         <GettingStartedBanner
           v-if="showOnboardingBanner"
-          :isSidebarCollapsed="!isExpanded"
+          :isSidebarCollapsed="isCollapsed"
           appName="helpdesk"
         />
+        <CustomerPortalPermissionBanner
+          v-if="isBannerVisible('customer_portal_permission')"
+          :isSidebarCollapsed="isCollapsed"
+        />
+        <TicketFieldPermissionBanner
+          v-if="isBannerVisible('ticket_field_permission')"
+          :isSidebarCollapsed="isCollapsed"
+        />
+        <TicketSourceBanner
+          v-if="isBannerVisible('ticket_source')"
+          :isSidebarCollapsed="isCollapsed"
+        />
       </div>
-
-      <SidebarLink
-        v-if="isOnboardingStepsCompleted && !isCustomerPortal"
-        :icon="HelpIcon"
+      <SidebarItem
+        v-if="isOnboardingStepsCompleted"
         :label="__('Help')"
-        :is-expanded="isExpanded"
-        @click="
+        :icon="HelpIcon"
+        :on-click="
           () => {
             showHelpModal = minimize ? true : !showHelpModal;
             minimize = !showHelpModal;
           }
         "
       />
+    </template>
+  </AppSidebar>
 
-      <SidebarLink
-        :icon="
-          isExpanded !== isRtl
-            ? LucideArrowLeftFromLine
-            : LucideArrowRightFromLine
-        "
-        :is-active="false"
-        :is-expanded="isExpanded"
-        :label="isExpanded ? __('Collapse') : __('Expand')"
-        :on-click="() => (isExpanded = !isExpanded)"
-      />
-    </div>
-    <TrialBanner
-      v-if="isFCSite && !isCustomerPortal"
-      :isSidebarCollapsed="!isExpanded"
-    />
-    <SettingsModal v-model="showSettingsModal" />
-    <ShortcutsModal v-model="showShortcutsModal" />
-    <HelpModal
-      v-if="showHelpModal"
-      v-model="showHelpModal"
-      v-model:articles="articles"
-      appName="helpdesk"
-      title="Frappe Helpdesk"
-      :logo="logo"
-      docsLink="https://docs.frappe.io/helpdesk"
-      :afterSkip="(step: string) => capture('onboarding_step_skipped_' + step)"
-      :afterSkipAll="() => capture('onboarding_steps_skipped')"
-      :afterReset="(step: string) => capture('onboarding_step_reset_' + step)"
-      :afterResetAll="() => capture('onboarding_steps_reset')"
-    />
-    <IntermediateStepModal
-      v-model="showIntermediateModal"
-      :currentStep="currentStep"
-    />
-    <CP v-model="showCommandPalette" />
-  </div>
+  <SettingsModal v-model="showSettingsModal" />
+  <ShortcutsModal v-model="showShortcutsModal" />
+  <HelpModal
+    v-if="showHelpModal"
+    v-model="showHelpModal"
+    v-model:articles="articles"
+    appName="helpdesk"
+    title="Frappe Helpdesk"
+    :logo="logo"
+    docsLink="https://docs.frappe.io/helpdesk"
+    :afterSkip="(step: string) => capture('onboarding_step_skipped_' + step)"
+    :afterSkipAll="() => capture('onboarding_steps_skipped')"
+    :afterReset="(step: string) => capture('onboarding_step_reset_' + step)"
+    :afterResetAll="() => capture('onboarding_steps_reset')"
+  />
+  <IntermediateStepModal
+    v-model="showIntermediateModal"
+    :currentStep="currentStep"
+  />
 </template>
 
 <script setup lang="ts">
 import HDLogo from "@/assets/logos/HDLogo.vue";
-import { Section, SidebarLink } from "@/components";
-import Apps from "@/components/Apps.vue";
-import CP from "@/components/command-palette/CP.vue";
-import { FrappeCloudIcon, InviteCustomer } from "@/components/icons";
+import {
+  ArticleIcon,
+  FrappeCloudIcon,
+  InviteCustomer,
+} from "@/components/icons";
+import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalPermissionBanner.vue";
+import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
+import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
 import SettingsModal from "@/components/Settings/SettingsModal.vue";
-import UserMenu from "@/components/UserMenu.vue";
-import { useDevice } from "@/composables";
-import { confirmLoginToFrappeCloud } from "@/composables/fc";
+import {
+  confirmLoginToFrappeCloud,
+  isCloudSettingsAvailable,
+} from "@/composables/fc";
+import { useApps } from "@/composables/useApps";
+import { useBanners } from "@/composables/useBanners";
 import { useScreenSize } from "@/composables/screen";
-import { currentView, useView } from "@/composables/useView";
-import { showNewContactModal } from "@/pages/desk/contact/dialogState";
+import { showNewContactModal } from "@/pages/contact/dialogState";
 import {
   showAssignmentModal,
   showCommentBox,
   showEmailBox,
 } from "@/pages/ticket/modalStates";
 import { useAuthStore } from "@/stores/auth";
-import { useNotificationStore } from "@/stores/notification";
-import { useSidebarStore } from "@/stores/sidebar";
 import { capture } from "@/telemetry";
-import { isCustomerPortal } from "@/utils";
-import { call, toast, useTheme } from "frappe-ui";
+import { CUSTOMER_PORTAL_ROOT } from "@/utils";
+import { call, SidebarItem, toast } from "frappe-ui";
 import {
   GettingStartedBanner,
   HelpModal,
@@ -204,162 +103,51 @@ import {
   showHelpModal,
   TrialBanner,
   useOnboarding,
-} from "frappe-ui/frappe";
+} from "@framework/ui";
 
 import { HelpIcon } from "frappe-ui/icons";
-import { storeToRefs } from "pinia";
 import { computed, h, markRaw, onMounted, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import {
-  agentPortalSidebarOptions,
-  customerPortalSidebarOptions,
-} from "./layoutSettings";
+import { useThemeMenuItem } from "@helpdesk/shared/themeMenu";
+import { useRouter } from "vue-router";
+import AppSidebar from "./AppSidebar.vue";
+import TrialCard from "./TrialCard.vue";
+import { showShortcutsModal } from "./layoutSettings";
 
-import { useShortcut } from "@/composables/shortcuts";
-import { useTelephonyStore } from "@/stores/telephony";
+import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { __ } from "@/translation";
-import LucideArrowLeftFromLine from "~icons/lucide/arrow-left-from-line";
-import LucideArrowRightFromLine from "~icons/lucide/arrow-right-from-line";
-import LucideBell from "~icons/lucide/bell";
-import FileText from "~icons/lucide/file-text";
 import Globe from "~icons/lucide/globe";
 import LucideKeyboard from "~icons/lucide/keyboard";
-import LucideMoon from "~icons/lucide/moon";
-import LucideSun from "~icons/lucide/sun";
 import LucideMail from "~icons/lucide/mail";
 import MailOpen from "~icons/lucide/mail-open";
 import MessageCircle from "~icons/lucide/message-circle";
-import LucideSearch from "~icons/lucide/search";
 import Ticket from "~icons/lucide/ticket";
 import Timer from "~icons/lucide/timer";
 import UserPen from "~icons/lucide/user-pen";
 import LucideUserPlus from "~icons/lucide/user-plus";
 
 import {
+  openBillingSettings,
   setActiveSettingsTab,
   showSettingsModal,
 } from "../Settings/settingsModal";
 
 const { isMobileView } = useScreenSize();
-const isRtl = document.documentElement.dir === "rtl";
 
-const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const notificationStore = useNotificationStore();
-const { isExpanded, width } = storeToRefs(useSidebarStore());
-const device = useDevice();
-const telephonyStore = useTelephonyStore();
-const { isCallingEnabled } = storeToRefs(telephonyStore);
+const { isVisible: isBannerVisible } = useBanners();
 
-const showShortcutsModal = ref(false);
-const showCommandPalette = ref(false);
-
-const { pinnedViews, publicViews } = useView();
-const { currentTheme, toggleTheme } = useTheme();
-
-const themeMenuItem = computed(() => ({
-  label: __("Toggle theme"),
-  icon: currentTheme.value === "dark" ? LucideSun : LucideMoon,
-  onClick: () => toggleTheme(),
-}));
+const { appsMenuOption } = useApps();
+const themeMenuItem = useThemeMenuItem();
 
 const isFCSite = ref(window.is_fc_site);
 
-const sectionOpenState = ref<Record<string, boolean>>({});
-
-function isSectionOpen(label: string, defaultOpen: boolean): boolean {
-  if (!isExpanded.value) return true;
-  if (label in sectionOpenState.value) return sectionOpenState.value[label];
-  return defaultOpen;
-}
-
-function toggleSection(label: string, defaultOpen: boolean) {
-  const current = isSectionOpen(label, defaultOpen);
-  sectionOpenState.value[label] = !current;
-}
-
-const allViews = computed(() => {
-  let items = isCustomerPortal.value
-    ? customerPortalSidebarOptions
-    : agentPortalSidebarOptions;
-
-  if (!isCallingEnabled.value) {
-    items = items.filter((item) => item.label !== __("Call Logs"));
-  }
-
-  const options = [
-    {
-      label: __("All Views"),
-      hideLabel: true,
-      opened: true,
-      views: items,
-    },
-  ];
-  if (publicViews.value?.length && !isCustomerPortal.value) {
-    options.push({
-      label: __("Public Views"),
-      opened: true,
-      hideLabel: false,
-      views: parseViews(publicViews.value),
-    });
-  }
-  if (pinnedViews.value?.length) {
-    options.push({
-      label: __("Private Views"),
-      opened: true,
-      hideLabel: false,
-      views: parseViews(pinnedViews.value),
-    });
-  }
-  return options;
-});
-
-function parseViews(views) {
-  return views.map((view) => {
-    return {
-      label: view.label,
-      icon: view.icon,
-      to: {
-        name: view.route_name,
-        query: { view: view.name },
-      },
-      onClick: () => {
-        currentView.value = {
-          label: view.label,
-          icon: view.icon,
-        };
-      },
-    };
-  });
-}
-
-const customerPortalDropdown = computed(() => [
-  themeMenuItem.value,
-  {
-    group: __("Danger"),
-    hideLabel: true,
-    items: [
-      {
-        label: __("Log out"),
-        icon: "lucide-log-out",
-        onClick: () => authStore.logout(),
-      },
-    ],
-  },
-]);
-
-const agentPortalDropdown = computed(() => [
-  {
-    component: markRaw(Apps),
-  },
+const profileSettings = computed(() => [
+  appsMenuOption.value,
   {
     label: __("Customer portal"),
     icon: "lucide-users",
-    onClick: () => {
-      const path = router.resolve({ name: "TicketsCustomer" });
-      window.open(path.href);
-    },
+    onClick: () => window.open(CUSTOMER_PORTAL_ROOT),
   },
   {
     icon: "lucide-life-buoy",
@@ -371,12 +159,18 @@ const agentPortalDropdown = computed(() => [
     label: __("Docs"),
     onClick: () => window.open("https://docs.frappe.io/helpdesk"),
   },
-  {
-    label: __("Login to Frappe Cloud"),
-    icon: FrappeCloudIcon,
-    onClick: () => confirmLoginToFrappeCloud(),
-    condition: () => !isMobileView.value && window.is_fc_site,
-  },
+  isCloudSettingsAvailable()
+    ? {
+        label: __("Manage billing"),
+        icon: "lucide-credit-card",
+        onClick: openBillingSettings,
+      }
+    : {
+        label: __("Login to Frappe Cloud"),
+        icon: FrappeCloudIcon,
+        onClick: () => confirmLoginToFrappeCloud(),
+        condition: () => !isMobileView.value && window.is_fc_site,
+      },
   {
     label: __("Shortcuts"),
     icon: h(LucideKeyboard),
@@ -387,10 +181,11 @@ const agentPortalDropdown = computed(() => [
     icon: "lucide-settings",
     onClick: () => (showSettingsModal.value = true),
   },
+  themeMenuItem.value,
   {
     group: __("Danger"),
     hideLabel: true,
-    items: [
+    options: [
       {
         label: __("Log out"),
         icon: "lucide-log-out",
@@ -399,23 +194,6 @@ const agentPortalDropdown = computed(() => [
     ],
   },
 ]);
-
-const profileSettings = computed(() => {
-  return isCustomerPortal.value
-    ? customerPortalDropdown.value
-    : agentPortalDropdown.value;
-});
-
-function isActiveTab(to: any) {
-  if (route.query.view) {
-    return route.query.view == to?.query?.view;
-  }
-  return route.name === to;
-}
-
-function openCommandPalette() {
-  showCommandPalette.value = true;
-}
 
 const logo = h(
   HDLogo,
@@ -426,11 +204,7 @@ const logo = h(
 );
 
 const showOnboardingBanner = computed(() => {
-  return (
-    !isCustomerPortal.value &&
-    !isOnboardingStepsCompleted.value &&
-    authStore.isManager
-  );
+  return !isOnboardingStepsCompleted?.value && authStore.isManager;
 });
 
 const steps = [
@@ -519,7 +293,7 @@ const steps = [
     name: "first_article",
     title: __("Create an article"),
     completed: false,
-    icon: markRaw(FileText),
+    icon: markRaw(ArticleIcon),
     onClick: async () => {
       const generalCategory = await getGeneralCategory();
       router.push({
@@ -558,8 +332,8 @@ const steps = [
     completed: false,
     icon: markRaw(Globe),
     onClick: () => {
-      window.open("/helpdesk/my-tickets", "_blank");
-      updateOnboardingStep("explore_customer_portal");
+      window.open(CUSTOMER_PORTAL_ROOT, "_blank");
+      updateOnboardingStep?.("explore_customer_portal");
       minimize.value = true;
     },
   },
@@ -646,14 +420,14 @@ const showIntermediateModal = ref(false);
 const currentStep = ref({});
 
 const { isOnboardingStepsCompleted, setUp, updateOnboardingStep } =
-  useOnboarding("helpdesk");
+  useOnboarding("helpdesk") ?? {};
 
 async function handleFirstTicketNavigation() {
   const ticket = await getFirstTicket();
 
   if (!ticket) {
     router.push({ name: "TicketAgentNew" });
-    updateOnboardingStep("create_first_ticket", false); // reset the step as first ticket is not created
+    updateOnboardingStep?.("create_first_ticket", false); // reset the step as first ticket is not created
     toast.error(
       __("Please create a new ticket to proceed with the next step.")
     );
@@ -693,7 +467,7 @@ async function getGeneralCategory() {
 
 function setUpOnboarding() {
   if (!authStore.isManager) return;
-  setUp(steps);
+  setUp?.(steps);
   useShortcut({ key: "h", meta: true }, () => {
     showHelpModal.value = !showHelpModal.value;
   });
@@ -701,9 +475,13 @@ function setUpOnboarding() {
 
 onMounted(() => {
   setUpOnboarding();
-  if (isCustomerPortal.value) return;
   useShortcut({ key: ",", meta: true }, () => {
     showSettingsModal.value = !showSettingsModal.value;
   });
+  // back from provider sign-in: the Email Accounts panel reads ?email_oauth itself
+  if (router.currentRoute.value.query.email_oauth) {
+    setActiveSettingsTab("Email Accounts");
+    showSettingsModal.value = true;
+  }
 });
 </script>

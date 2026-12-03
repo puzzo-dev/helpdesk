@@ -14,6 +14,7 @@ export const useAgentStore = defineStore("agent", () => {
     agents.data?.map((o) => ({
       label: o.agent_name,
       value: o.name,
+      image: o.user_image,
     }))
   );
 
@@ -23,9 +24,15 @@ export const useAgentStore = defineStore("agent", () => {
     );
   }
 
+  // Readers of the list share one fetch; a fetch already in flight counts.
+  function loadOnce() {
+    if (!agents.data && !agents.loading) agents.fetch();
+  }
+
   return {
     dropdown,
     agents,
     searchAgents,
+    loadOnce,
   };
 });

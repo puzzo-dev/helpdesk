@@ -1,26 +1,36 @@
 <template>
   <Popover
-    class="flex w-full"
-    placement="bottom-end"
-    :matchTargetWidth="true"
-    v-model:show="popoverIsOpen"
+    side="bottom"
+    align="start"
+    :matchTriggerWidth="true"
+    v-model:open="popoverIsOpen"
   >
-    <template #target="{ togglePopover }">
+    <template #trigger>
       <div class="flex flex-col gap-1.5 w-full">
-        <span v-if="!hideLabel" class="block text-xs text-ink-gray-5">{{
-          __("Assignee")
-        }}</span>
+        <span v-if="!hideLabel" class="block text-base text-ink-gray-5">
+          {{ __("Assignee") }}
+        </span>
         <Button
           ref="triggerRef"
-          variant="outline"
-          class="!flex !justify-start w-full active:!bg-inherit hover:shadow-sm [&>span]:w-full"
-          @click="togglePopover()"
+          :variant="ghost ? 'ghost' : 'outline'"
+          class="group !flex !justify-start w-full active:!bg-inherit [&>span]:w-full"
+          :class="
+            ghost
+              ? [
+                  '!h-7 !rounded-4 !border !border-transparent !bg-surface-base !px-2 hover:!bg-surface-base focus:focus-ring',
+                  // Hold the ring while the dropdown is open, mirroring the Link
+                  // field's data-[state=open]:focus-ring (focus lives in the popover).
+                  popoverIsOpen && 'focus-ring',
+                ]
+              : 'hover:shadow-sm'
+          "
         >
-          <div class="flex items-center min-h-5 gap-2 w-full">
+          <div class="flex items-center min-h-5 gap-2 w-full min-w-0">
             <template v-if="localAssignees.length > 0">
               <MultipleAvatar
                 :avatars="localAssignees.map((a) => a.name)"
                 size="sm"
+                :max="2"
               />
               <span
                 v-if="localAssignees.length > 1"
@@ -30,56 +40,58 @@
               </span>
             </template>
             <template v-else>
-              <span class="text-ink-gray-5">{{ __("No one") }}</span>
-              <!-- <span
-                v-if="!popoverIsOpen"
-                class="text-xs text-ink-gray-6 hover:text-ink-gray-8 cursor-pointer underline ml-auto"
-                @click.stop="assignSelf"
-              >
-                {{ __("Assign yourself") }}
-              </span> -->
+              <span v-if="ghost" class="text-ink-gray-4">
+                {{ __("Set Assignee") }}...
+              </span>
+              <span v-else class="text-ink-gray-5 leading-5">
+                {{ emptyLabel }}
+              </span>
             </template>
           </div>
           <template #suffix>
-            <LucideChevronDown class="h-4 w-4 ms-auto text-ink-gray-5" />
+            <LucideChevronDown
+              class="ms-auto size-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]"
+              :class="[
+                ghost ? 'text-ink-gray-6' : 'text-ink-gray-5',
+                popoverIsOpen && 'rotate-180',
+                // Filled + closed: keep the chevron hidden until hover/focus,
+                // like a filled Link field's action icons. Empty always shows it.
+                ghost && localAssignees.length > 0 && !popoverIsOpen
+                  ? 'hidden group-hover:block group-focus-within:block'
+                  : '',
+              ]"
+            />
           </template>
         </Button>
       </div>
     </template>
-    <template #body="{ isOpen }">
+    <!-- body-main (not body) so the shared PopoverPanel supplies the shell
+         chrome and the combobox's scale-from-trigger open animation. -->
+    <template #default="{ open: isOpen }">
+      <!-- Pin to the trigger width. matchTriggerWidth only sets min-width, so the
+           panel is otherwise shrink-to-fit and grows to the widest agent name
+           (then collapses as you filter) -> width jitter. Fixing the width lets
+           the rows' min-w-0 truncate instead. -->
       <div
         v-if="isOpen"
-        class="my-2 divide-y divide-outline-gray-modals rounded-lg bg-surface-modal shadow-2xl ring-1 ring-black ring-opacity-5 focus:outline-none"
+        class="w-[var(--reka-popover-trigger-width)] focus:outline-none"
       >
-        <!-- Search Header -->
-        <div class="p-1">
-          <div
-            class="flex h-7 items-center text-sm font-medium text-ink-gray-6 justify-between"
+        <!-- Search Header: mirror the tag picker's flush search row - a
+             borderless input with a bottom divider and the key-cap suffix. -->
+        <div class="flex items-center border-b border-outline-gray-2 px-3">
+          <TextInput
+            ref="inputRef"
+            v-model="searchText"
+            :placeholder="__('Search agents...')"
+            variant="ghost"
+            class="flex-1 search-agents-input"
+            @click.stop
+            @keydown="handleInputKeydown"
           >
-            <TextInput
-              ref="inputRef"
-              v-model="searchText"
-              :placeholder="__('Search agents...')"
-              variant="ghost"
-              class="flex-1 search-agents-input"
-              @click.stop
-              @keydown="handleInputKeydown"
-            >
-              <template #prefix>
-                <LucideSearch class="size-4 text-ink-gray-4" />
-              </template>
-            </TextInput>
-            <Button
-              v-if="searchText.length > 0"
-              variant="ghost"
-              size="sm"
-              @click="searchText = ''"
-            >
-              <template #icon>
-                <LucideX class="size-4" />
-              </template>
-            </Button>
-          </div>
+            <template #suffix>
+              <ShortcutKey v-if="!searchText" keys="A" />
+            </template>
+          </TextInput>
         </div>
 
         <!-- Agent List -->
@@ -98,7 +110,7 @@
                 v-for="(agent, index) in sortedAgentOptions"
                 :key="agent.value"
                 :ref="(el) => setOptionRef(index, el as Element)"
-                class="group flex h-7 w-full items-center rounded px-2 text-base text-ink-gray-6 gap-2"
+                class="group flex h-7 w-full items-center rounded-4 px-2 text-base text-ink-gray-6 gap-2"
                 :class="
                   index === highlightedIndex
                     ? 'bg-surface-gray-3'
@@ -112,7 +124,7 @@
                 />
                 <div class="relative flex-shrink-0">
                   <Tooltip
-                    placement="top"
+                    side="top"
                     :text="
                       availabilitySubtitle(
                         agent.availability,
@@ -133,7 +145,9 @@
                     />
                   </span>
                 </div>
-                <span class="text-ink-gray-7 flex-1 text-start truncate">
+                <span
+                  class="text-ink-gray-7 min-w-0 flex-1 text-start truncate"
+                >
                   {{ agent.label }}
                 </span>
               </button>
@@ -151,55 +165,63 @@
 </template>
 
 <script setup lang="ts">
-import { useShortcut } from "@/composables/shortcuts";
+import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
+import { useShortcut } from "@helpdesk/shared/shortcuts";
+import { useAgentStatusStore } from "@/stores/agentStatus.ts";
+import { useConfigStore } from "@/stores/config";
 import { useUserStore } from "@/stores/user";
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
 import {
-  ActivitiesSymbol,
   AgentOption,
   AssigneeSymbol,
   LocalAssignee,
   TicketSymbol,
 } from "@/types";
-import type { HDAgent } from "@/types/doctypes";
+import { prettyDate } from "@/utils.ts";
 import { useDebounceFn } from "@vueuse/core";
 import {
   Button,
   Checkbox,
   Popover,
   TextInput,
-  call,
+  Tooltip,
   createListResource,
   createResource,
+  dayjsLocal,
   toast,
 } from "frappe-ui";
 import { computed, inject, nextTick, ref, useTemplateRef, watch } from "vue";
-import LucideSearch from "~icons/lucide/search";
 import MultipleAvatar from "../MultipleAvatar.vue";
 import UserAvatar from "../UserAvatar.vue";
-import { useAgentStatusStore } from "@/stores/agentStatus.ts";
-import { prettyDate } from "@/utils.ts";
-import { dayjsLocal } from "frappe-ui";
-import { Tooltip } from "frappe-ui";
 interface Props {
   hideLabel?: boolean;
+  ghost?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   hideLabel: false,
+  ghost: false,
 });
 
-const { hideLabel } = props;
+const { hideLabel, ghost } = props;
 
-const ticket = inject(TicketSymbol)!;
-const assignees = inject(AssigneeSymbol)!;
-const activities = inject(ActivitiesSymbol)!;
+// No ticket in context (bulk assign) means nothing to save to: the picker then
+// just reports its selection through v-model and the parent decides what to do.
+const ticket = inject(TicketSymbol, null);
+const assignees = inject(AssigneeSymbol, null);
+const selection = defineModel<string[]>({ default: () => [] });
+
+// On a ticket the trigger reports state ("No one" is assigned); standalone it is
+// an input still waiting on a choice, so it reads as a placeholder.
+const emptyLabel = computed(() =>
+  ticket ? __("No one") : __("Select agents")
+);
 
 const { getUser } = useUserStore();
 const currentUser = computed(() => getUser("")); // empty string returns current user
 const agentStatusStore = useAgentStatusStore();
-const currentAgentName = (window as any).agent as string | null;
+const currentAgentName = window.agent;
 
 const searchText = ref("");
 const highlightedIndex = ref(0);
@@ -215,7 +237,7 @@ const snapshotAssignees = ref<LocalAssignee[]>([]);
 
 // Sync from injected assignees when popover is not open
 watch(
-  () => assignees.value?.data,
+  () => assignees?.value?.data,
   (data) => {
     if (!popoverIsOpen.value && data) {
       localAssignees.value = [...data];
@@ -223,6 +245,21 @@ watch(
   },
   { immediate: true, deep: true }
 );
+
+// Standalone mode: the selection itself is the output, so publish it live.
+watch(
+  localAssignees,
+  (list) => {
+    if (!ticket) selection.value = list.map((a) => a.name);
+  },
+  { deep: true }
+);
+
+// Standalone mode: let the parent clear the picker (e.g. on dialog open).
+watch(selection, (names) => {
+  if (ticket || names.length || !localAssignees.value.length) return;
+  localAssignees.value = [];
+});
 
 // Watch popover open/close — same pattern as old AssignToBody
 watch(popoverIsOpen, (isOpen) => {
@@ -236,18 +273,33 @@ watch(popoverIsOpen, (isOpen) => {
     searchText.value = "";
     highlightedIndex.value = 0;
     nextTick(() => {
-      inputRef.value?.el?.focus();
+      inputRef.value?.focus();
     });
   } else if (hasBeenOpened.value) {
     // Closing after a real open: compute diff and save
     hasBeenOpened.value = false;
     searchText.value = "";
+    if (!ticket) return;
     const currentNames = localAssignees.value.map((a) => a.name);
     const oldNames = snapshotAssignees.value.map((a) => a.name);
     const added = currentNames.filter((n) => !oldNames.includes(n));
     const removed = oldNames.filter((n) => !currentNames.includes(n));
     saveAssignees(added, removed);
   }
+});
+
+const configStore = useConfigStore();
+const ticketTeam = computed(() => ticket?.value?.doc?.agent_group);
+const restrictToTeam = computed(
+  () =>
+    configStore.teamRestrictionApplied &&
+    configStore.assignWithinTeam &&
+    Boolean(ticketTeam.value)
+);
+const teamMembers = createResource({
+  url: "helpdesk.helpdesk.doctype.hd_team.hd_team.get_team_members",
+  makeParams: () => ({ team: ticketTeam.value }),
+  onSuccess: () => reloadAgents(),
 });
 
 const agentResource = createListResource({
@@ -259,42 +311,42 @@ const agentResource = createListResource({
     "availability",
     "availability_changed_on",
   ],
-  filters: { is_active: true, name: ["!=", "christopherwhitaker@example.net"] },
+  filters: { is_active: true },
   pageLength: 20,
-  auto: true,
 });
 
-// Fetch current agent separately to guarantee they appear in the list
-const currentAgentResource = currentAgentName
-  ? createResource({
-      url: "frappe.client.get",
-      params: {
-        doctype: "HD Agent",
-        name: currentAgentName,
-        fields: [
-          "name",
-          "agent_name",
-          "user_image",
-          "availability",
-          "availability_changed_on",
-        ],
-      },
-      auto: true,
-    })
-  : null;
-
-const debouncedSearch = useDebounceFn((text: string) => {
+function reloadAgents(text = "") {
   const filters: Record<string, any> = { is_active: true };
   if (text) {
     filters.agent_name = ["like", `%${text}%`];
   }
+  if (restrictToTeam.value) {
+    filters.name = ["in", teamMembers.data || []];
+  }
   agentResource.filters = filters;
   agentResource.reload();
-}, 300);
+}
+
+const debouncedSearch = useDebounceFn(reloadAgents, 300);
+
+function isOfferable(agentName: string) {
+  return !restrictToTeam.value || teamMembers.data?.includes(agentName);
+}
 
 watch(searchText, (text) => {
   debouncedSearch(text);
 });
+
+watch(
+  [restrictToTeam, ticketTeam],
+  ([restricted]) => {
+    if (!restricted) return reloadAgents();
+    // Drop the previous team's members so none stay offerable while fetching.
+    teamMembers.reset();
+    teamMembers.fetch();
+  },
+  { immediate: true }
+);
 
 // Prefer the live status pushed over the socket (agentStatusStore.liveStatuses)
 // so the dot/tooltip reflect any agent's change made elsewhere this session,
@@ -315,21 +367,21 @@ const agentOptions = computed<AgentOption[]>(() => {
   const agents: AgentOption[] = [];
   const seen = new Set<string>();
 
-  // Include current agent only when not searching
-  if (!searchText.value && currentAgentResource?.data) {
-    const a = currentAgentResource.data;
+  // Include current agent only when not searching. Built from the session user
+  // and the store's live status (seeded from auth.get_user) — no extra fetch.
+  if (!searchText.value && currentAgentName && isOfferable(currentAgentName)) {
     agents.push({
-      value: a.name,
-      label: a.agent_name || getUser(a.name).full_name,
-      image: a.user_image || getUser(a.name).user_image,
-      ...liveAvailability(a),
+      value: currentAgentName,
+      label: currentUser.value.full_name || currentAgentName,
+      image: currentUser.value.user_image || "",
+      ...liveAvailability({ name: currentAgentName }),
     });
-    seen.add(a.name);
+    seen.add(currentAgentName);
   }
 
   if (agentResource.data) {
     for (const agent of agentResource.data) {
-      if (!seen.has(agent.name)) {
+      if (!seen.has(agent.name) && isOfferable(agent.name)) {
         agents.push({
           value: agent.name,
           label: agent.agent_name || getUser(agent.name).full_name,
@@ -493,53 +545,18 @@ watch(searchText, () => {
   highlightedIndex.value = 0;
 });
 
-async function logActivity(action: string) {
-  await call("frappe.client.insert", {
-    doc: {
-      doctype: "HD Ticket Activity",
-      ticket: ticket.value?.name,
-      action,
-    },
-  });
-}
-
-async function assignSelf() {
-  if (!currentAgentName) return;
-
-  if (localAssignees.value.some((a) => a.name === currentAgentName)) return;
-
-  const self = currentUser.value;
-  localAssignees.value.push({
-    name: currentAgentName,
-    image: self.user_image || "",
-    label: self.full_name,
-  });
-
-  try {
-    await addAssigneesResource.submit([currentAgentName]);
-    await logActivity(`assigned ${currentAgentName}`);
-    capture("ticket_assigned", { doctype: "HD Ticket" });
-    toast.success(__("Assignee's updated successfully."));
-    assignees.value.reload();
-    activities.value.reload();
-  } catch {
-    toast.error(__("Failed to update Assignee's."));
-    localAssignees.value = localAssignees.value.filter(
-      (a) => a.name !== currentAgentName
-    );
-  }
-}
-
 // triggered when the popover is closed
 const addAssigneesResource = createResource({
   url: "frappe.desk.form.assign_to.add",
   makeParams: (addedAssignees: string[]) => ({
     doctype: "HD Ticket",
-    name: ticket.value?.name,
+    name: ticket?.value?.name,
     assign_to: addedAssignees,
   }),
   onSuccess: () => {
-    capture("ticket_assigned", { doctype: "HD Ticket" });
+    capture("ticket_assigned", {
+      data: { doctype: "HD Ticket", source: "popover" },
+    });
   },
 });
 
@@ -547,7 +564,7 @@ const removeAssigneesResource = createResource({
   url: "helpdesk.api.doc.remove_assignments",
   makeParams: (removedAssignees: string[]) => ({
     doctype: "HD Ticket",
-    name: ticket.value?.name,
+    name: ticket?.value?.name,
     assignees: removedAssignees,
   }),
 });
@@ -555,22 +572,22 @@ const removeAssigneesResource = createResource({
 // Toast a warning for each newly-added agent who isn't currently active.
 // Returns true if any warning was shown so the caller can defer the success toast.
 function warnUnavailableAgents(addedNames: string[]): boolean {
-  const agents = (agentResource.data as HDAgent[]) ?? [];
   let hasUnavailable = false;
-  for (const agent of agents) {
-    if (!addedNames.includes(agent.name)) continue;
+  // Iterate the rendered options (not just the fetched page) so agents picked
+  // via search — who aren't in the default list — are still checked.
+  for (const agent of sortedAgentOptions.value) {
+    if (!addedNames.includes(agent.value)) continue;
     // No point warning agents about their own status when assigning themselves.
-    if (agent.name === currentAgentName) continue;
+    if (agent.value === currentAgentName) continue;
     const category = agentStatusStore.getStatus(
       agent.availability || ""
     )?.category;
     if (category !== "Away" && category !== "Unavailable") continue;
 
-    const name = agent.agent_name || agent.name;
     toast.warning(
       category === "Unavailable"
-        ? __("{0} is currently unavailable.", name)
-        : __("{0} is currently away.", name)
+        ? __("{0} is currently unavailable.", agent.label)
+        : __("{0} is currently away.", agent.label)
     );
     hasUnavailable = true;
   }
@@ -592,11 +609,7 @@ async function saveAssignees(added: string[], removed: string[]) {
       if (addResult?.exc) throw new Error(addResult.exc);
     }
 
-    // Log activity only after API calls succeed
-    const logParts: string[] = [];
-    if (added.length) logParts.push(`assigned ${added.join(", ")}`);
-    if (removed.length) logParts.push(`unassigned ${removed.join(", ")}`);
-    await logActivity(logParts.join(" & "));
+    // core assign_to writes the timeline entry itself
 
     // Delay the success toast when warnings were shown so they land first.
     const successDelay = hasUnavailable ? 1000 : 0;
@@ -604,8 +617,7 @@ async function saveAssignees(added: string[], removed: string[]) {
       toast.success(__("Assignees updated successfully."));
     }, successDelay);
 
-    assignees.value.reload();
-    activities.value.reload();
+    assignees?.value.reload();
   } catch {
     toast.error(__("Failed to update Assignees."));
     localAssignees.value = [...snapshotAssignees.value];
@@ -618,7 +630,17 @@ useShortcut("a", () => {
 </script>
 
 <style scoped>
-.search-agents-input :deep(input) {
-  background-color: transparent;
+/* The class lands on TextInput's component root, which lacks this component's
+   scope id, so a parent-scoped `.search-agents-input :deep(input)` never
+   matches. Deep the whole selector so it applies by class and strips the
+   @tailwindcss/forms white reset that shows through in dark mode. */
+:deep(.search-agents-input input) {
+  @apply bg-transparent px-0;
+}
+
+/* frappe-ui's suffix slot wrapper adds a pe-2; drop it so the shortcut cap
+   sits flush to the row padding, matching the tag picker's search. */
+:deep(.search-agents-input .end-0) {
+  @apply pe-0;
 }
 </style>

@@ -8,7 +8,7 @@
           class="pb-4"
           :class="!group.hideBorder && 'border-b border-outline-gray-2'"
         >
-          <h2 class="text-lg font-semibold text-ink-gray-9 mb-4">
+          <h2 class="text-md-semibold text-ink-gray-9 mb-4">
             {{ group.title }}
           </h2>
           <ul class="space-y-2">
@@ -24,7 +24,7 @@
                 <span
                   v-for="(key, kIndex) in shortcut.keys"
                   :key="kIndex"
-                  class="bg-surface-gray-2 border border-outline-gray-2 text-xs rounded-sm text-ink-gray-8 shadow-sm min-w-5 h-5 flex items-center justify-center"
+                  class="bg-surface-gray-2 border border-outline-gray-2 text-xs rounded-1 text-ink-gray-8 shadow-sm min-w-5 h-5 flex items-center justify-center"
                   :class="[
                     ![metaIcon, shiftKey].includes(key) && 'w-5 ',
                     key === shiftKey && '!px-2',
@@ -42,9 +42,8 @@
 </template>
 
 <script setup lang="ts">
-import { useDevice } from "@/composables/device";
-import { useShortcut } from "@/composables/shortcuts";
-import { isCustomerPortal } from "@/utils";
+import { useDevice } from "@helpdesk/shared/device";
+import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { Dialog } from "frappe-ui";
 import { computed, onMounted } from "vue";
 import { __ } from "@/translation";
@@ -89,6 +88,7 @@ const shortcutGroups = computed<ShortcutGroup[]>(() => [
       { keys: [shiftKey, "T"], description: __("Change team") },
       { keys: ["A"], description: __("Assign ticket") },
       { keys: ["S"], description: __("Change status") },
+      { keys: ["G"], description: __("Add tags") },
       { keys: [metaIcon, "."], description: __("Copy ticket id") },
       { keys: [metaIcon, shiftKey, "."], description: __("Copy ticket URL") },
     ],
@@ -98,6 +98,7 @@ const shortcutGroups = computed<ShortcutGroup[]>(() => [
     shortcuts: [
       { keys: ["R"], description: __("Open reply box") },
       { keys: ["C"], description: __("Open comment box") },
+      { keys: ["E"], description: __("Expand reply box") },
     ],
     hideBorder: true,
   },
@@ -112,7 +113,6 @@ const shortcutGroups = computed<ShortcutGroup[]>(() => [
 ]);
 
 onMounted(() => {
-  if (isCustomerPortal.value) return;
   useShortcut({ key: "/", meta: true }, () => {
     open.value = !open.value;
   });
@@ -120,7 +120,7 @@ onMounted(() => {
 </script>
 <style>
 /* Hack to remove focus ring from buttons in shortcuts modal */
-.bg-surface-modal:has(.shortcutsModal) button {
+.bg-surface-elevation-2:has(.shortcutsModal) button {
   @apply focus-visible:ring-0;
 }
 </style>
